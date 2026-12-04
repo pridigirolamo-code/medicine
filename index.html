@@ -265,7 +265,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     </button>
   </div>
 
-  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 61</p>
+  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 62</p>
 </section>
 
 <!-- ELENCO -->
@@ -436,15 +436,25 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
         <option value="gocce">Gocce</option>
         <option value="bustine">Bustine</option>
         <option value="fiale">Fiale</option>
+        <option value="penne">Penne o iniezioni</option>
         <option value="altro">Altro</option>
       </select></div>
     <div class="pair">
-      <div><label for="med-algiorno">Quante ne prendi al giorno?</label><input type="number" id="med-algiorno" inputmode="decimal" min="0.5" step="0.5" required></div>
+      <div><label for="med-algiorno" id="med-algiorno-etichetta">Quante ne prendi al giorno?</label><input type="number" id="med-algiorno" inputmode="decimal" min="0.5" step="0.5" required></div>
       <div><label for="med-rimaste">Quante te ne restano?</label><input type="number" id="med-rimaste" inputmode="decimal" min="0" step="0.5" required></div>
     </div>
     <div><label for="med-scatola">Quante ce ne sono in una scatola? (serve per la ricetta)</label><input type="number" id="med-scatola" inputmode="numeric" min="1" step="1"></div>
     <div><label for="med-note">Note <span class="muted">(facoltativo)</span></label><input type="text" id="med-note" maxlength="80" placeholder="Per esempio: a stomaco pieno"></div>
-    <fieldset class="giorni-campo">
+    <div><label for="med-ripeti">Ogni quanto la prendi?</label>
+      <select id="med-ripeti">
+        <option value="0">Tutti i giorni, o solo in alcuni giorni della settimana</option>
+        <option value="7">Una volta alla settimana</option>
+        <option value="14">Ogni 2 settimane</option>
+        <option value="21">Ogni 3 settimane</option>
+        <option value="28">Ogni 4 settimane</option>
+      </select></div>
+    <div id="med-inizio-campo" hidden><label for="med-inizio">Giorno della prima (o della prossima) dose</label><input type="date" id="med-inizio"></div>
+    <fieldset class="giorni-campo" id="med-giorni-campo">
       <legend>In quali giorni la prendi?</legend>
       <div class="giorni" id="med-giorni">
         <label class="giorno"><input type="checkbox" value="1" checked><span>Lun</span></label>
@@ -795,7 +805,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   var GIORNO = 86400000, SOGLIA = 7, GIORNI_FARMACIA = 3;
   var CONSIGLIO = 'Chiedi la ricetta al dottore o passa in farmacia.';
   var TIPI = { pastiglie: ['pastiglia', 'pastiglie'], capsule: ['capsula', 'capsule'], gocce: ['goccia', 'gocce'],
-    bustine: ['bustina', 'bustine'], fiale: ['fiala', 'fiale'], altro: ['dose', 'dosi'] };
+    bustine: ['bustina', 'bustine'], fiale: ['fiala', 'fiale'], penne: ['penna', 'penne'], altro: ['dose', 'dosi'] };
   var ORARI = ['med-ora1', 'med-ora2', 'med-ora3'];
 
   // --- memoria locale (solo su questo dispositivo) ---
@@ -903,14 +913,29 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   function contaDaSola(m) { return !(m.orari && m.orari.length); }
   // Giorni della settimana (0 = domenica, come getDay). Senza «giorni» la medicina si prende tutti i giorni.
   var NOMI_GIORNI = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
-  function prende(m, data) { return !m.giorni || m.giorni.indexOf(data.getDay()) >= 0; }
+  // Con «ogni» (giorni tra una dose e l'altra, per esempio 14) conta il giorno di partenza «inizio»: si prende quel giorno e ogni «ogni» giorni dopo.
+  function prende(m, data) {
+    if (m.ogni && m.inizio) {
+      var p = m.inizio.split('-'), da = new Date(+p[0], +p[1] - 1, +p[2]), d = new Date(data.getFullYear(), data.getMonth(), data.getDate());
+      var passati = Math.round((d - da) / GIORNO);
+      return passati >= 0 && passati % m.ogni === 0;
+    }
+    return !m.giorni || m.giorni.indexOf(data.getDay()) >= 0;
+  }
+  function ogniGiorno(m) { return !m.giorni && !m.ogni; }
+  function prossimaDose(m) { var d = new Date(); for (var i = 0; i < 400 && !prende(m, d); i++) d.setDate(d.getDate() + 1); return d; }
+  function ogniQuanto(n) { return n === 7 ? 'ogni settimana' : n % 7 === 0 ? 'ogni ' + n / 7 + ' settimane' : 'ogni ' + n + ' giorni'; }
   function quando(m) {
+    if (m.ogni) {
+      var dopo = prossimaDose(m), oggiStesso = iso(dopo) === iso(new Date());
+      return quante(m, m.alGiorno) + ' ' + ogniQuanto(m.ogni) + ' · ' + (oggiStesso ? 'oggi' : 'prossima ' + dopo.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'long' }));
+    }
     if (!m.giorni) return quante(m, m.alGiorno) + ' al giorno';
     return quante(m, m.alGiorno) + ' (' + [1, 2, 3, 4, 5, 6, 0].filter(function (d) { return m.giorni.indexOf(d) >= 0; }).map(function (d) { return NOMI_GIORNI[d]; }).join(', ') + ')';
   }
   // Dosi già passate da «dal» a ieri, contando solo i giorni in cui la medicina si prende.
   function dosiPassate(m) {
-    if (!m.giorni) return giorniDa(m.dal);
+    if (ogniGiorno(m)) return giorniDa(m.dal);
     var p = m.dal.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), oggi = new Date(), n = 0;
     oggi.setHours(0, 0, 0, 0);
     while (d < oggi) { if (prende(m, d)) n++; d.setDate(d.getDate() + 1); }
@@ -920,7 +945,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   // Per quanti giorni di calendario basta: con alcuni giorni liberi nella settimana dura di più.
   function bastano(m) {
     var dosi = Math.floor(restano(m) / m.alGiorno + 1e-6);
-    if (!m.giorni) return dosi;
+    if (ogniGiorno(m)) return dosi;
     var d = new Date(), giorni = 0;
     while (dosi > 0 && giorni < 3660) { if (prende(m, d)) dosi--; d.setDate(d.getDate() + 1); giorni++; }
     return giorni;
@@ -1028,6 +1053,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     $('med-scatola').value = m.scatola || ''; $('med-note').value = m.note || ''; impostaServe(m.serve || '');
     ORARI.forEach(function (id, i) { $(id).value = m.orari[i] || ''; });
     document.querySelectorAll('#med-giorni input').forEach(function (c) { c.checked = !m.giorni || m.giorni.indexOf(+c.value) >= 0; });
+    $('med-ripeti').value = String(m.ogni || 0); $('med-inizio').value = m.ogni ? iso(prossimaDose(m)) : ''; aggiornaRipeti();
     $('form-titolo').textContent = 'Modifica la medicina'; $('med-annulla').hidden = false;
     vai('aggiungi');
     avviso('Cambia quello che serve, poi premi Salva.');
@@ -1074,8 +1100,17 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     $('med-serve').hidden = this.value !== 'altro';
     if (this.value === 'altro') $('med-serve').focus();
   });
+  // «Ogni quanto»: per le medicine a settimane alterne (per esempio una penna ogni 2 settimane) al posto dei giorni
+  // della settimana si chiede il giorno della prima dose, e «al giorno» diventa «ogni volta».
+  function aggiornaRipeti() {
+    var ogni = +$('med-ripeti').value || 0;
+    $('med-inizio-campo').hidden = !ogni; $('med-giorni-campo').hidden = !!ogni;
+    $('med-algiorno-etichetta').textContent = ogni ? 'Quante ne prendi ogni volta?' : 'Quante ne prendi al giorno?';
+    if (ogni && !$('med-inizio').value) $('med-inizio').value = iso(new Date());
+  }
+  $('med-ripeti').addEventListener('change', aggiornaRipeti);
   function chiudiModifica() {
-    inModifica = null; $('medicine-form').reset(); $('med-serve').hidden = true;
+    inModifica = null; $('medicine-form').reset(); $('med-serve').hidden = true; aggiornaRipeti();
     $('form-titolo').textContent = 'Aggiungi una medicina'; $('med-annulla').hidden = true;
   }
   $('med-annulla').addEventListener('click', function () { chiudiModifica(); torna(); });
@@ -1106,7 +1141,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   // Propongo le scatole per un mese tolte quelle che restano; senza la grandezza della scatola ne propongo una.
   var GIORNI_RICETTA = 30, scatole = {};
   function proposta(m) {
-    var giorniDose = m.giorni ? Math.round(GIORNI_RICETTA * m.giorni.length / 7) : GIORNI_RICETTA;
+    var giorniDose = m.ogni ? Math.ceil(GIORNI_RICETTA / m.ogni) : m.giorni ? Math.round(GIORNI_RICETTA * m.giorni.length / 7) : GIORNI_RICETTA;
     var manca = m.alGiorno * giorniDose - restano(m);
     return manca <= 0 ? 0 : m.scatola ? Math.ceil(manca / m.scatola - 1e-6) : 1;
   }
@@ -1208,9 +1243,13 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     if (!nome || !(alGiorno > 0) || !(rimaste >= 0)) { avviso('Controlla i numeri che hai scritto.'); return; }
     var orari = ORARI.map(function (id) { return $(id).value; }).filter(function (o, i, tutti) { return o && tutti.indexOf(o) === i; }).sort();
     var giorni = Array.prototype.filter.call(document.querySelectorAll('#med-giorni input'), function (c) { return c.checked; }).map(function (c) { return +c.value; });
-    if (!giorni.length) { avviso('Scegli almeno un giorno della settimana.'); return; }
+    // Ogni 1, 2, 3 o 4 settimane: conta il giorno della prima (o prossima) dose, i giorni della settimana non servono.
+    var ogni = +$('med-ripeti').value || 0, inizio = ogni ? $('med-inizio').value : '';
+    if (ogni && !inizio) { avviso('Scrivi il giorno della prima (o della prossima) dose.'); return; }
+    if (ogni) giorni = undefined;
+    else if (!giorni.length) { avviso('Scegli almeno un giorno della settimana.'); return; }
     // Tutti e sette i giorni: non lo segno, così vale «tutti i giorni».
-    if (giorni.length === 7) giorni = undefined;
+    else if (giorni.length === 7) giorni = undefined;
     // Stesso nome: aggiorno la medicina che c'è già invece di farne una doppia.
     var stessoNome = medicine.filter(function (m) { return m.nome.toLowerCase() === nome.toLowerCase(); })[0], vecchia = inModifica || stessoNome;
     medicine = medicine.filter(function (m) { return m !== inModifica && m !== stessoNome; });
@@ -1218,11 +1257,11 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     medicine.push({ id: vecchia ? vecchia.id : Date.now(), nome: nome, tipo: $('med-tipo').value, alGiorno: alGiorno, rimaste: rimaste,
       note: $('med-note').value.trim() || undefined, serve: leggiServe() || undefined,
       scatola: Math.round(+$('med-scatola').value) > 0 ? Math.round(+$('med-scatola').value) : 0,
-      dal: iso(new Date()), orari: orari, giorni: giorni, dalleOre: oraAdesso(), calendario: !!(vecchia && vecchia.calendario),
+      dal: iso(new Date()), orari: orari, giorni: giorni, ogni: ogni || undefined, inizio: inizio || undefined, dalleOre: oraAdesso(), calendario: !!(vecchia && vecchia.calendario),
       // La ricetta chiesta resta segnata, a meno che le scorte non siano state aumentate a mano.
       richiesta: vecchia && vecchia.richiesta && rimaste <= restano(vecchia) ? vecchia.richiesta : undefined });
     var daAggiornare = vecchia && vecchia.calendario && (vecchia.nome !== nome || vecchia.orari.join() !== orari.join() || vecchia.alGiorno !== alGiorno ||
-      String(vecchia.giorni || '') !== String(giorni || ''));
+      String(vecchia.giorni || '') !== String(giorni || '') || (vecchia.ogni || 0) !== ogni || (vecchia.inizio || '') !== inizio);
     // Dopo il salvataggio mostro l'elenco: se venivo dall'elenco ci torno, altrimenti l'elenco prende il posto del modulo.
     chiudiModifica();
     if (pila[pila.length - 2] === 'elenco') history.back();
@@ -1241,7 +1280,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     // Il primo appuntamento cade nel primo giorno (da oggi) in cui la medicina si prende.
     var primo = new Date(); while (!prende(m, primo)) primo.setDate(primo.getDate() + 1);
     var oggi = iso(primo).replace(/-/g, ''), timbro = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-    var ripeti = m.giorni ? 'RRULE:FREQ=WEEKLY;BYDAY=' + m.giorni.map(function (d) { return ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][d]; }).join(',') : 'RRULE:FREQ=DAILY';
+    var ripeti = m.ogni ? 'RRULE:FREQ=DAILY;INTERVAL=' + m.ogni : m.giorni ? 'RRULE:FREQ=WEEKLY;BYDAY=' + m.giorni.map(function (d) { return ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][d]; }).join(',') : 'RRULE:FREQ=DAILY';
     var dose = m.alGiorno / m.orari.length, righe = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Le mie medicine//IT', 'CALSCALE:GREGORIAN'];
     m.orari.forEach(function (o, i) {
       // Stesso identificativo a ogni salvataggio: rimettendola nel calendario il promemoria si aggiorna invece di raddoppiare.
@@ -1768,7 +1807,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   function daSegnare(id) {
     var d = new Date(), oggi = iso(d), ora = oraAdesso(), g = leggi('dosi', {}, id), fatte = g.giorno === oggi ? g.fatte || [] : [];
     return leggi('lista', [], id).reduce(function (n, m) {
-      if (m.giorni && m.giorni.indexOf(d.getDay()) < 0) return n;
+      if (!prende(m, d)) return n;
       return n + (m.orari || []).filter(function (o) {
         return o <= ora && !(m.dal === oggi && m.dalleOre && o < m.dalleOre) && fatte.indexOf(m.id + '|' + o) < 0;
       }).length;
