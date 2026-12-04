@@ -265,7 +265,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     </button>
   </div>
 
-  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 62</p>
+  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 63</p>
 </section>
 
 <!-- ELENCO -->
@@ -2152,7 +2152,10 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   function memoriaDati() {
     return { persone: profili().map(function (id) {
       return { nome: etichettaDi(id), oggi: dosiDiOggi(id), medicine: leggi('lista', [], id).map(function (m) {
-        return { nome: m.nome, restano: Math.round(restano(m) * 100) / 100, alGiorno: m.alGiorno, tipo: m.tipo };
+        // ogni N giorni (Repatha): a Memory va la media al giorno, così calcola bene quanti giorni bastano
+        var d = { nome: m.nome, restano: Math.round(restano(m) * 100) / 100, alGiorno: m.ogni ? Math.round(m.alGiorno / m.ogni * 10000) / 10000 : m.alGiorno, tipo: m.tipo };
+        if (m.ogni) { d.ogni = m.ogni; d.dose = m.alGiorno; }
+        return d;
       }) };
     }) };
   }
