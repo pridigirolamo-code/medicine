@@ -265,7 +265,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     </button>
   </div>
 
-  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 63</p>
+  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 64</p>
 </section>
 
 <!-- ELENCO -->
@@ -284,6 +284,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
       <button class="btn" type="button" data-scatole="2" aria-label="2 scatole">2</button>
       <button class="btn" type="button" data-scatole="3" aria-label="3 scatole">3</button>
     </div>
+    <button class="btn ghost" type="button" id="scatola-togli">Ho sbagliato: togli 1 scatola</button>
     <button class="btn ghost" type="button" id="scatola-annulla">Annulla</button>
   </div>
 
@@ -671,7 +672,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
       <summary>Elenco medicine</summary>
       <ol>
         <li><b>Modifica</b>: cambi nome, dosi, orari o quante te ne restano.</li>
-        <li><b>Scatola</b>: quando compri una confezione, scegli 1, 2 o 3 scatole e il conto si aggiorna.</li>
+        <li><b>Scatola</b>: quando compri una confezione, scegli 1, 2 o 3 scatole e il conto si aggiorna. Se ne hai messa una in più per sbaglio, tocca «Ho sbagliato: togli 1 scatola».</li>
         <li><b>Calendario</b>: mette un promemoria nel calendario del telefono.</li>
         <li><b>Togli</b>: toglie la medicina dall'elenco (per qualche secondo puoi annullare).</li>
         <li>Quando una medicina sta per finire, in prima pagina compare un avviso giallo.</li>
@@ -1072,6 +1073,19 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
   }
   function chiudiScatola() { inScatola = null; $('scatola').hidden = true; }
   $('scatola-annulla').addEventListener('click', chiudiScatola);
+  // Per chi ha messo una scatola in più per sbaglio: la tolgo da quelle che restano (con Annulla per qualche secondo).
+  $('scatola-togli').addEventListener('click', function () {
+    var m = inScatola, pezzi = Math.round(+$('scatola-pezzi').value);
+    if (!m) return;
+    if (!(pezzi > 0)) { avviso('Scrivi prima quante ce ne sono in una scatola.'); $('scatola-pezzi').focus(); return; }
+    var prima = { rimaste: m.rimaste, dal: m.dal, scatola: m.scatola };
+    m.rimaste = Math.max(0, restano(m) - pezzi); m.scatola = pezzi;
+    if (contaDaSola(m)) m.dal = iso(new Date());
+    chiudiScatola(); salva();
+    var r = restano(m);
+    avviso('Tolta 1 scatola: ' + (r === 1 ? 'ora ti resta ' : 'ora ti restano ') + quante(m, r) + '.',
+      function () { m.rimaste = prima.rimaste; m.dal = prima.dal; m.scatola = prima.scatola; salva(); });
+  });
   document.querySelectorAll('[data-scatole]').forEach(function (b) {
     b.addEventListener('click', function () {
       var m = inScatola, n = +b.dataset.scatole, pezzi = Math.round(+$('scatola-pezzi').value);
