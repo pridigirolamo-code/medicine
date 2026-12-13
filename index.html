@@ -265,7 +265,7 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
     </button>
   </div>
 
-  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 64</p>
+  <p class="foot">Per dosi e orari segui sempre le indicazioni del dottore o del farmacista.<br>Versione 65</p>
 </section>
 
 <!-- ELENCO -->
@@ -755,6 +755,12 @@ html:not(.android) .solo-android, html.android .solo-ios { display: none }
       <p class="installa-grande">Per usare l'app serve il permesso di chi te l'ha consigliata. Scrivi il tuo nome e tocca «Chiedi l'accesso».</p>
       <div><label for="accesso-nome">Il tuo nome e cognome</label>
         <input type="text" id="accesso-nome" maxlength="40" autocomplete="name" placeholder="Per esempio: Mario Rossi" required></div>
+      <div class="panel warn" id="accesso-avvertenza">
+        <p><b>Prima di cominciare</b></p>
+        <p>«Le mie medicine» è un aiuto per ricordare le medicine, fatto da un privato. Non è un dispositivo medico e non sostituisce il dottore o il farmacista.</p>
+        <p>Gli avvisi possono non arrivare (telefono spento, senza internet, servizio fermo): non contare solo sull'app e tieni sempre un controllo in più, come un familiare o la sveglia.</p>
+        <p>Per dosi e orari segui sempre le indicazioni del dottore.</p>
+      </div>
       <button class="btn ok installa-tasto" type="submit">Chiedi l'accesso</button>
     </form>
     <div class="panel warn" id="accesso-attesa" hidden>
